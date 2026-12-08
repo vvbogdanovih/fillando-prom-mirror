@@ -1,6 +1,6 @@
 {
 	"nodes": [
-		{"id":"filament","name":"Філамент","parent":null,"fillando_slug":"filament","planned":false,"prom_group_id":null},
+		{"id":"filament","name":"Філамент","parent":"3d-druk","fillando_slug":"filament","planned":false,"prom_group_id":null},
 		{"id":"elektryka","name":"Електрика","parent":null,"fillando_slug":"elektryka","planned":false,"prom_group_id":null},
 		{"id":"tovary-dlia-domu","name":"Товари для дому","parent":null,"fillando_slug":"tovary-dlia-domu","planned":false,"prom_group_id":null},
 		{"id":"shchytove-obladnannia","name":"Щитове обладнання","parent":"elektryka","fillando_slug":"shchytove-obladnannia","planned":false,"prom_group_id":null},
@@ -365,6 +365,10 @@
 		{"id":"fotopolimerni-smoly","name":"Фотополімерні смоли","parent":"3d-druk","fillando_slug":null,"planned":true,"prom_group_id":null},
 		{"id":"avtomatychni-vymykachi-ta-pzv","name":"Автоматичні вимикачі та ПЗВ","parent":"elektromontazh","fillando_slug":null,"planned":true,"prom_group_id":null},
 		{"id":"videokabeli-i-perekhidnyky","name":"Відеокабелі й перехідники (HDMI, VGA, DP)","parent":"tv-ta-proektory","fillando_slug":null,"planned":true,"prom_group_id":null},
-		{"id":"audiokabeli-i-perekhidnyky","name":"Аудіокабелі й перехідники (jack, RCA)","parent":"audio","fillando_slug":null,"planned":true,"prom_group_id":null}
+		{"id":"audiokabeli-i-perekhidnyky","name":"Аудіокабелі й перехідники (jack, RCA)","parent":"audio","fillando_slug":null,"planned":true,"prom_group_id":null},
+		{"id":"zapchastyny-dlia-prynteriv-etyketok","name":"Запчастини для принтерів етикеток","parent":"druk-etyketok","fillando_slug":null,"planned":true,"prom_group_id":null},
+		{"id":"skladske-obladnannia","name":"Складське обладнання","parent":"ofis-i-biznes","fillando_slug":null,"planned":true,"prom_group_id":null},
+		{"id":"dyvany","name":"Дивани","parent":"mebli","fillando_slug":null,"planned":true,"prom_group_id":null},
+		{"id":"sadovi-mebli-i-aksesuary","name":"Садові меблі й аксесуари","parent":"sad-i-dacha","fillando_slug":null,"planned":true,"prom_group_id":null}
 	]
 }
