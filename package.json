@@ -8,9 +8,10 @@
 		"node": ">=24"
 	},
 	"scripts": {
-		"dev": "next dev -H 127.0.0.1 -p 9100",
+		"dev": "next dev -H 127.0.0.1 -p 9101",
+		"dev:t": "node scripts/tunnel.mjs",
 		"build": "next build",
-		"start": "next start -H 127.0.0.1 -p 9100",
+		"start": "next start -H 127.0.0.1 -p 9101",
 		"typecheck": "tsc --noEmit",
 		"format": "prettier --write .",
 		"lint": "prettier --check . && tsc --noEmit",

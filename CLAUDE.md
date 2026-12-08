@@ -34,7 +34,8 @@
 ## Команди
 
 ```bash
-yarn dev                     # http://127.0.0.1:9100
+yarn dev                     # http://127.0.0.1:9101
+yarn dev:t                   # + Cloudflare quick tunnel (*.trycloudflare.com), без пароля
 yarn sync:prom [--limit N]   # товари й групи з API (~1 хв на 17 000); нові → «Нерозкладені», зниклі → gone
 yarn sync:attrs [--limit N] [--retry-failed] [--ids a,b]   # характеристики зі сторінок, ~1 с/товар, з місця зупинки
 yarn sync:fillando [--base URL]   # статус на Fillando за prom_id (GET); за замовчуванням прод

@@ -5,7 +5,9 @@ const config: NextConfig = {
 	serverExternalPackages: ['node:sqlite'],
 	images: { unoptimized: true },
 	// the floating «N» badge covers the tree's corner
-	devIndicators: false
+	devIndicators: false,
+	// `yarn dev:t` serves the dev server through a Cloudflare quick tunnel
+	allowedDevOrigins: ['*.trycloudflare.com']
 }
 
 export default config

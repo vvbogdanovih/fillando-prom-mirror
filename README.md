@@ -5,7 +5,8 @@
 ```bash
 yarn install
 yarn sync:prom          # стягнути товари й групи (≈1 хв)
-yarn dev                # http://127.0.0.1:9100
+yarn dev                # http://127.0.0.1:9101
+yarn dev:t              # те саме + Cloudflare quick tunnel (*.trycloudflare.com), адреса — у консолі
 ```
 
 - Ліворуч — «Дерево Fillando» (розкладка) або «Як на Prom» (групи продавця, для порівняння).
