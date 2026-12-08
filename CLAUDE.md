@@ -39,7 +39,7 @@ yarn dev:t                   # + Cloudflare quick tunnel (*.trycloudflare.com), 
 yarn sync:prom [--limit N]   # товари й групи з API (~1 хв на 17 000); нові → «Нерозкладені», зниклі → gone
 yarn sync:attrs [--limit N] [--retry-failed] [--ids a,b]   # характеристики зі сторінок, ~1 с/товар, з місця зупинки
 yarn sync:fillando [--base URL]   # статус на Fillando за prom_id (GET); за замовчуванням прод
-yarn sync:fillando --from-batches # без мережі: товари, створені prom-import (tmp/products/_upload)
+yarn sync:fillando --from-batches # без мережі: товари ще не почищених партій prom-import (tmp/products/_upload)
 yarn taxonomy:seed           # категорії з реєстру prom-import (tmp/products/categories.json) → дерево
 yarn classify:stats          # зведення за категоріями порталу → .cache/stats.json
 yarn classify:import <f…>    # мапа категорій порталу від Claude → листки + rules.portal
