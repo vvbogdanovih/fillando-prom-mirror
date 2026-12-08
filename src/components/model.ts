@@ -14,7 +14,8 @@ export const SPECIAL = {
 	all: '__all',
 	unassigned: '__unassigned',
 	doubtful: '__doubtful',
-	gone: '__gone'
+	gone: '__gone',
+	selected: '__selected'
 } as const
 
 export type Filters = {

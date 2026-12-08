@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DetailPanel } from './detail'
-import { Archive, Copy, Grid, Inbox, Move, Question, Search } from './icons'
+import { Archive, Check, Copy, Grid, Inbox, Move, Question, Search } from './icons'
 import {
 	api,
 	decode,
@@ -141,6 +141,9 @@ export function Mirror() {
 				return filtered.filter(r => r.confidence === 'low')
 			case SPECIAL.gone:
 				return filtered.filter(r => r.gone)
+			// the selection itself, past the header filters: a picked product never hides
+			case SPECIAL.selected:
+				return (rows ?? []).filter(r => selected.has(r.id))
 			default:
 				return filtered.filter(r =>
 					mode === 'fillando'
@@ -148,7 +151,7 @@ export function Mirror() {
 						: r.groupId != null && subtree.has(`g${r.groupId}`)
 				)
 		}
-	}, [filtered, node, subtree, mode])
+	}, [filtered, node, subtree, mode, rows, selected])
 
 	// --- virtual list ---
 	const scroller = useRef<HTMLDivElement>(null)
@@ -187,6 +190,14 @@ export function Mirror() {
 	}
 	const allVisibleSelected = visible.length > 0 && visible.every(r => selected.has(r.id))
 	const notOnShop = useMemo(() => visible.filter(r => !r.fillando), [visible])
+	const selectedHere = useMemo(
+		() => visible.reduce((n, r) => n + (selected.has(r.id) ? 1 : 0), 0),
+		[visible, selected]
+	)
+	// «Вибрані» disappears from the panel with the last unticked product: go back to everything
+	useEffect(() => {
+		if (node === SPECIAL.selected && selected.size === 0) setNode(SPECIAL.all)
+	}, [node, selected])
 
 	// --- paint selection: press on a row and drag over others; Cmd/Ctrl while pressing removes ---
 	const list = useRef<HTMLDivElement>(null)
@@ -472,6 +483,17 @@ export function Mirror() {
 								/>
 							</>
 						)}
+						{selected.size > 0 && (
+							<Special
+								id={SPECIAL.selected}
+								icon={<Check />}
+								label='Вибрані'
+								n={selected.size}
+								node={node}
+								onSelect={setNode}
+								accent
+							/>
+						)}
 						{special[SPECIAL.gone] > 0 && (
 							<Special
 								id={SPECIAL.gone}
@@ -588,7 +610,23 @@ export function Mirror() {
 							<div className='flex shrink-0 items-center gap-1 rounded-lg bg-zinc-900 p-1 pl-3 text-sm text-white shadow-sm'>
 								<span className='mr-1.5 font-medium tabular-nums'>
 									Вибрано {selected.size.toLocaleString('uk-UA')}
+									{selectedHere < selected.size && (
+										<span className='font-normal text-zinc-400'>
+											{' '}
+											· тут {selectedHere.toLocaleString('uk-UA')}
+										</span>
+									)}
 								</span>
+								{node !== SPECIAL.selected && (
+									<button
+										className='flex h-7 items-center gap-1.5 rounded-md px-2.5 hover:bg-white/10'
+										title='Показати всі вибрані товари, з усіх категорій'
+										onClick={() => setNode(SPECIAL.selected)}
+									>
+										<Check className='h-3.5 w-3.5' />
+										Показати
+									</button>
+								)}
 								<button
 									className='flex h-7 items-center gap-1.5 rounded-md px-2.5 hover:bg-white/10'
 									onClick={() => setPicker([...selected])}
@@ -736,7 +774,8 @@ const SPECIAL_LABEL: Record<string, string> = {
 	[SPECIAL.all]: 'Усі товари',
 	[SPECIAL.unassigned]: 'Нерозкладені',
 	[SPECIAL.doubtful]: 'Сумнівні',
-	[SPECIAL.gone]: 'Зникли з Prom'
+	[SPECIAL.gone]: 'Зникли з Prom',
+	[SPECIAL.selected]: 'Вибрані'
 }
 
 const SELECT =
@@ -750,7 +789,8 @@ function Special({
 	node,
 	onSelect,
 	onDrop,
-	warn
+	warn,
+	accent
 }: {
 	id: string
 	icon: React.ReactNode
@@ -761,6 +801,8 @@ function Special({
 	onDrop?: () => void
 	/** a non-zero count needs the owner's attention */
 	warn?: boolean
+	/** the count is the owner's own selection */
+	accent?: boolean
 }) {
 	const active = node === id
 	const [over, setOver] = useState(false)
@@ -775,7 +817,7 @@ function Special({
 			<span className={active ? 'text-blue-600' : 'text-zinc-400'}>{icon}</span>
 			{label}
 			<span
-				className={`ml-auto rounded-full px-1.5 text-xs tabular-nums ${warn && n > 0 ? 'bg-amber-100 font-medium text-amber-800' : active ? 'text-blue-600' : 'text-zinc-400'}`}
+				className={`ml-auto rounded-full px-1.5 text-xs tabular-nums ${warn && n > 0 ? 'bg-amber-100 font-medium text-amber-800' : accent ? 'bg-blue-100 font-medium text-blue-800' : active ? 'text-blue-600' : 'text-zinc-400'}`}
 			>
 				{n.toLocaleString('uk-UA')}
 			</span>

@@ -69,4 +69,5 @@ export const Copy = svg(
 		<path d='M10.5 5.5V3.2c0-.4-.3-.7-.7-.7H3.2c-.4 0-.7.3-.7.7v6.6c0 .4.3.7.7.7h2.3' />
 	</>
 )
+export const Check = svg(<path d='M3.5 8.5l3 3 6-7' />)
 export const Move = svg(<path d='M2.5 8h10M9.5 4.5L13 8l-3.5 3.5' />)
