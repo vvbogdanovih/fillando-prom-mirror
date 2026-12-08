@@ -1,0 +1,46 @@
+{
+	"name": "fillando-prom-mirror",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Локальна копія Prom-магазину NicePrice, розкладена за деревом Fillando",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"dev": "next dev -H 127.0.0.1 -p 9100",
+		"build": "next build",
+		"start": "next start -H 127.0.0.1 -p 9100",
+		"typecheck": "tsc --noEmit",
+		"format": "prettier --write .",
+		"lint": "prettier --check . && tsc --noEmit",
+		"test": "vitest run",
+		"sync:prom": "tsx src/cli/sync-prom.ts",
+		"sync:attrs": "tsx src/cli/sync-attrs.ts",
+		"sync:fillando": "tsx src/cli/sync-fillando.ts",
+		"classify:stats": "tsx src/cli/classify-stats.ts",
+		"classify:apply": "tsx src/cli/classify-apply.ts",
+		"classify:review": "tsx src/cli/classify-review.ts",
+		"taxonomy:seed": "tsx src/cli/taxonomy-seed.ts",
+		"classify:claude": "tsx src/cli/classify-claude.ts",
+		"classify:import": "tsx src/cli/classify-import.ts"
+	},
+	"dependencies": {
+		"next": "16.4.6",
+		"react": "19.2.3",
+		"react-dom": "19.2.3"
+	},
+	"devDependencies": {
+		"@tailwindcss/postcss": "^4",
+		"@types/node": "^24",
+		"@types/react": "^19",
+		"@types/react-dom": "^19",
+		"prettier": "^3",
+		"prettier-plugin-tailwindcss": "^0.6",
+		"tailwindcss": "^4",
+		"tsx": "^4.23.0",
+		"typescript": "^5",
+		"vite": "^7",
+		"vitest": "^5"
+	}
+}

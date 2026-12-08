@@ -1,0 +1,10 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+# Prom cache: rebuildable with `yarn sync:*`
+.cache/
+# Secrets: written by fillando-meta scripts/sync-env.sh
+.env
+.env.local
+.DS_Store
