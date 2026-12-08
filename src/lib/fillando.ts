@@ -82,7 +82,17 @@ export class FillandoClient {
 		})
 		this.absorb(res)
 		if (res.status === 401 && retry && p !== '/auth/login' && p !== '/auth/refresh') {
-			await this.call('POST', '/auth/refresh', undefined, false)
+			try {
+				await this.call('POST', '/auth/refresh', undefined, false)
+			} catch (e) {
+				if (this.cookieLogin && e instanceof ApiError && e.status === 401)
+					throw new Error(
+						'FILLANDO_COOKIE у tmp/.fillando-admin.env застарів: його refresh-токен уже використано ' +
+							'(сесію оновив браузер чи інший скрипт). Скопіюйте свіжий заголовок Cookie з адмінки ' +
+							'(DevTools → Network → запит до api.fillando.com) у рядок FILLANDO_COOKIE і одразу запустіть знову.'
+					)
+				throw e
+			}
 			this.saveCookie()
 			return this.call(method, p, body, false)
 		}
@@ -206,16 +216,42 @@ export async function categoryProducts(client: FillandoClient, categoryId: strin
 	return out
 }
 
+/** GET /products/:id/admin/typed-draft: SKU and status sit in `variants`, the supplier ids in `details.variants`. */
+type TypedDraft = {
+	product_id: string
+	published: boolean
+	variants: { id: string; sku: string; status: 'draft' | 'active' | 'archived' }[]
+	details: {
+		variants: { id: string; prom_id: string | null; vendor_product_sku: string | null }[]
+	}
+}
+
 export type TypedProduct = {
 	product_id: string
 	published: boolean
 	variants: {
-		prom_id?: string | null
+		prom_id: string | null
 		sku: string
-		vendor_product_sku?: string | null
+		vendor_product_sku: string | null
 		status: 'draft' | 'active' | 'archived'
 	}[]
 }
 
-export const readProduct = (client: FillandoClient, id: string) =>
-	client.call<TypedProduct>('GET', `/products/${id}/admin/typed-draft`)
+export async function readProduct(client: FillandoClient, id: string): Promise<TypedProduct> {
+	const d = await client.call<TypedDraft>('GET', `/products/${id}/admin/typed-draft`)
+	return mergeVariants(d)
+}
+
+export function mergeVariants(d: TypedDraft): TypedProduct {
+	const supplier = new Map((d.details?.variants ?? []).map(v => [v.id, v]))
+	return {
+		product_id: d.product_id,
+		published: d.published,
+		variants: d.variants.map(v => ({
+			sku: v.sku,
+			status: v.status,
+			prom_id: supplier.get(v.id)?.prom_id ?? null,
+			vendor_product_sku: supplier.get(v.id)?.vendor_product_sku ?? null
+		}))
+	}
+}

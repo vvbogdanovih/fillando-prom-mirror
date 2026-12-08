@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { openDb } from './db'
 import {
 	loadAssignments,
@@ -8,7 +6,6 @@ import {
 	saveTaxonomy,
 	type TaxNode
 } from './decisions'
-import { RAW_DIR } from './env'
 
 export class UserError extends Error {}
 
@@ -136,60 +133,4 @@ export function deleteNode(id: string) {
 	tax.nodes = tax.nodes.filter(n => n.id !== id)
 	saveTaxonomy(tax)
 	return { deleted: id }
-}
-
-/**
- * A prom-import batch: <meta>/tmp/products/_raw/<name>/rows.json ([n, name, sku, prom_id]) plus
- * mirror_hints.json (the node and its Fillando category for batch_table.py init). Never overwrites.
- */
-export function createBatch(name: string, promIds: string[]) {
-	const clean = name.trim()
-	if (
-		!clean ||
-		/[/\\]/.test(clean) ||
-		clean.startsWith('.') ||
-		clean.startsWith('_') ||
-		clean.length > 80
-	)
-		throw new UserError('Назва партії: без «/», не з «.» чи «_», до 80 символів')
-	if (!promIds.length) throw new UserError('Не вибрано товарів')
-	const dir = path.join(RAW_DIR, clean)
-	if (fs.existsSync(dir)) throw new UserError(`Партія «${clean}» вже є: ${dir}`)
-	const db = openDb()
-	const get = db.prepare('SELECT prom_id, name, sku FROM products WHERE prom_id = ?')
-	const tax = new Map(loadTaxonomy().nodes.map(n => [n.id, n]))
-	const assignments = loadAssignments()
-	const onShop = new Set(
-		(db.prepare('SELECT prom_id FROM fillando_status').all() as { prom_id: string }[]).map(
-			r => r.prom_id
-		)
-	)
-	const rows: [number, string, string, string][] = []
-	const hints: Record<
-		string,
-		{
-			node: string | null
-			node_name: string | null
-			fillando_slug: string | null
-			planned: boolean
-		}
-	> = {}
-	const warnings: string[] = []
-	for (const id of [...new Set(promIds)]) {
-		const p = get.get(id) as { prom_id: string; name: string; sku: string | null } | undefined
-		if (!p) throw new UserError(`Немає товару ${id} у кеші`)
-		rows.push([rows.length + 1, p.name, p.sku ?? '', p.prom_id])
-		const node = assignments[id] ? tax.get(assignments[id].node) : undefined
-		hints[id] = {
-			node: node?.id ?? null,
-			node_name: node?.name ?? null,
-			fillando_slug: node?.fillando_slug ?? null,
-			planned: node?.planned ?? false
-		}
-		if (onShop.has(id)) warnings.push(`${p.sku || id}: уже є на Fillando`)
-	}
-	fs.mkdirSync(dir, { recursive: true })
-	fs.writeFileSync(path.join(dir, 'rows.json'), JSON.stringify(rows, null, 1) + '\n')
-	fs.writeFileSync(path.join(dir, 'mirror_hints.json'), JSON.stringify(hints, null, 1) + '\n')
-	return { dir, count: rows.length, warnings }
 }

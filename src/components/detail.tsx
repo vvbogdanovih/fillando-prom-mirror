@@ -47,11 +47,13 @@ const CONF: Record<string, string> = { high: 'впевнено', medium: 'імо
 export function DetailPanel({
 	id,
 	nodeName,
+	fillandoChecked,
 	onClose,
 	onOpen
 }: {
 	id: string
 	nodeName: (id: string) => string
+	fillandoChecked: boolean
 	onClose: () => void
 	onOpen: (id: string) => void
 }) {
@@ -164,7 +166,18 @@ export function DetailPanel({
 									</div>
 								</>
 							) : (
-								<span className='text-zinc-500'>немає</span>
+								<span className='text-zinc-500'>
+									{fillandoChecked ? (
+										'немає'
+									) : (
+										<>
+											невідомо
+											<div className='text-xs text-zinc-400'>
+												повну перевірку ще не запускали: yarn sync:fillando
+											</div>
+										</>
+									)}
+								</span>
 							)}
 						</dd>
 					</dl>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DetailPanel } from './detail'
+import { Archive, Copy, Grid, Inbox, Move, Question, Search } from './icons'
 import {
 	api,
 	decode,
@@ -185,6 +186,87 @@ export function Mirror() {
 		setAnchor(id)
 	}
 	const allVisibleSelected = visible.length > 0 && visible.every(r => selected.has(r.id))
+	const notOnShop = useMemo(() => visible.filter(r => !r.fillando), [visible])
+
+	// --- paint selection: press on a row and drag over others; Cmd/Ctrl while pressing removes ---
+	const list = useRef<HTMLDivElement>(null)
+	const paint = useRef<{
+		start: number
+		base: Set<string>
+		remove: boolean
+		moved: boolean
+		y: number
+	} | null>(null)
+	const suppressClick = useRef(false)
+	const visibleRef = useRef(visible)
+	visibleRef.current = visible
+	const paintTo = useCallback((y: number) => {
+		const p = paint.current
+		const box = list.current?.getBoundingClientRect()
+		const rows = visibleRef.current
+		if (!p || !box || !rows.length) return
+		const at = Math.min(rows.length - 1, Math.max(0, Math.floor((y - box.top) / ROW_H)))
+		if (!p.moved && at === p.start) return
+		p.moved = true
+		const n = new Set(p.base)
+		for (let i = Math.min(p.start, at); i <= Math.max(p.start, at); i++)
+			if (p.remove) n.delete(rows[i].id)
+			else n.add(rows[i].id)
+		setSelected(n)
+	}, [])
+	const startPaint = (e: React.MouseEvent, index: number, checked: boolean) => {
+		if (e.button !== 0 || (e.target as HTMLElement).closest('input')) return
+		const remove = e.metaKey || e.ctrlKey
+		if (checked && !remove) return // a selected row is dragged onto the tree instead
+		e.preventDefault()
+		paint.current = {
+			start: index,
+			base: new Set(selected),
+			remove,
+			moved: false,
+			y: e.clientY
+		}
+	}
+	useEffect(() => {
+		const move = (e: MouseEvent) => {
+			if (!paint.current) return
+			paint.current.y = e.clientY
+			paintTo(e.clientY)
+		}
+		const up = () => {
+			const p = paint.current
+			if (!p) return
+			paint.current = null
+			if (p.moved) {
+				suppressClick.current = true
+				setTimeout(() => (suppressClick.current = false), 0)
+			}
+		}
+		// keep painting while the pointer rests near the top or bottom edge of the list
+		const tick = setInterval(() => {
+			const p = paint.current
+			const el = scroller.current
+			if (!p?.moved || !el) return
+			const box = el.getBoundingClientRect()
+			const step = p.y < box.top + 40 ? -ROW_H / 2 : p.y > box.bottom - 40 ? ROW_H / 2 : 0
+			if (!step) return
+			el.scrollBy({ top: step })
+			paintTo(p.y)
+		}, 30)
+		window.addEventListener('mousemove', move)
+		window.addEventListener('mouseup', up)
+		return () => {
+			clearInterval(tick)
+			window.removeEventListener('mousemove', move)
+			window.removeEventListener('mouseup', up)
+		}
+	}, [paintTo])
+	const clickRow = (e: React.MouseEvent, id: string) => {
+		if (suppressClick.current) return
+		if (e.metaKey || e.ctrlKey) toggle(id, false)
+		else if (e.shiftKey) toggle(id, true)
+		else setDetail(id)
+	}
 
 	// --- mutations ---
 	const move = async (ids: string[], target: string | null) => {
@@ -239,18 +321,46 @@ export function Mirror() {
 	if (!rows || !meta) return <p className='p-6 text-zinc-500'>Завантаження кешу Prom…</p>
 
 	const lastSync = meta.syncs.find(s => s.kind === 'prom')
+	// without a full `yarn sync:fillando` only products made by prom-import batches are known
+	const fillandoChecked = meta.syncs.some(s => s.kind.startsWith('fillando '))
 	const attrsOk = meta.attrs.reduce((s, a) => s + a.n, 0)
 
 	return (
 		<div className='flex h-full flex-col'>
-			<header className='flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-4 py-2'>
-				<h1 className='mr-2 font-semibold'>Prom · NicePrice</h1>
-				<input
-					className='w-80 rounded border border-zinc-300 px-2 py-1 text-sm'
-					placeholder='Пошук: назва, артикул, Prom ID, бренд'
-					value={filters.q}
-					onChange={e => setFilters(f => ({ ...f, q: e.target.value }))}
-				/>
+			<header className='flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-4 py-2.5'>
+				<div className='mr-3 flex items-center gap-2'>
+					<span className='flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white shadow-sm'>
+						P
+					</span>
+					<div className='leading-tight'>
+						<div className='text-sm font-semibold'>Prom mirror</div>
+						<div
+							className='flex items-center gap-1 text-[11px] text-zinc-500'
+							title={`${lastSync?.note ?? ''}\nхарактеристики: ${attrsOk.toLocaleString('uk-UA')} з ${rows.length.toLocaleString('uk-UA')}`}
+						>
+							<span
+								className={`h-1.5 w-1.5 rounded-full ${lastSync ? 'bg-emerald-500' : 'bg-zinc-300'}`}
+							/>
+							{lastSync
+								? `NicePrice · ${new Date(lastSync.at).toLocaleString('uk-UA', {
+										day: 'numeric',
+										month: 'short',
+										hour: '2-digit',
+										minute: '2-digit'
+									})}`
+								: 'NicePrice · не синхронізовано'}
+						</div>
+					</div>
+				</div>
+				<label className='flex h-8 w-80 items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50 px-2 text-sm focus-within:border-blue-400 focus-within:bg-white'>
+					<Search className='h-3.5 w-3.5 shrink-0 text-zinc-400' />
+					<input
+						className='min-w-0 flex-1 bg-transparent outline-none placeholder:text-zinc-400'
+						placeholder='Пошук: назва, артикул, Prom ID, бренд'
+						value={filters.q}
+						onChange={e => setFilters(f => ({ ...f, q: e.target.value }))}
+					/>
+				</label>
 				<Select
 					value={filters.display}
 					onChange={v => setFilters(f => ({ ...f, display: v }))}
@@ -275,7 +385,7 @@ export function Mirror() {
 					options={[
 						['all', 'Fillando: усі'],
 						['on', 'Є на Fillando'],
-						['off', 'Немає на Fillando']
+						['off', fillandoChecked ? 'Немає на Fillando' : 'Не знайдено на Fillando']
 					]}
 				/>
 				<Select
@@ -290,7 +400,7 @@ export function Mirror() {
 				/>
 				{brands.length > 0 && (
 					<select
-						className='rounded border border-zinc-300 px-1 py-1 text-sm'
+						className={SELECT}
 						value={filters.brand}
 						onChange={e => setFilters(f => ({ ...f, brand: e.target.value }))}
 					>
@@ -304,38 +414,36 @@ export function Mirror() {
 				)}
 				{JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) && (
 					<button
-						className='text-sm text-blue-600 hover:underline'
+						className='h-8 rounded-md px-2 text-sm text-blue-600 hover:bg-blue-50'
 						onClick={() => setFilters(EMPTY_FILTERS)}
 					>
-						скинути
+						Скинути фільтри
 					</button>
 				)}
-				<span className='ml-auto text-xs text-zinc-500' title={lastSync?.note}>
-					Prom:{' '}
-					{lastSync ? new Date(lastSync.at).toLocaleString('uk-UA') : 'не синхронізовано'}{' '}
-					· характеристик {attrsOk}/{rows.length}
-				</span>
 			</header>
 
 			<div className='flex min-h-0 flex-1'>
 				<nav className='flex w-80 shrink-0 flex-col border-r border-zinc-200 bg-white'>
-					<div className='flex border-b border-zinc-200 text-sm'>
-						{(['fillando', 'prom'] as const).map(m => (
-							<button
-								key={m}
-								className={`flex-1 py-2 ${mode === m ? 'border-b-2 border-blue-600 font-medium' : 'text-zinc-500'}`}
-								onClick={() => {
-									setMode(m)
-									setNode(SPECIAL.all)
-								}}
-							>
-								{m === 'fillando' ? 'Дерево Fillando' : 'Як на Prom'}
-							</button>
-						))}
+					<div className='px-3 pt-3'>
+						<div className='flex rounded-lg bg-zinc-100 p-0.5 text-[13px]'>
+							{(['fillando', 'prom'] as const).map(m => (
+								<button
+									key={m}
+									className={`flex-1 rounded-md py-1 transition-colors ${mode === m ? 'bg-white font-medium text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800'}`}
+									onClick={() => {
+										setMode(m)
+										setNode(SPECIAL.all)
+									}}
+								>
+									{m === 'fillando' ? 'Дерево Fillando' : 'Як на Prom'}
+								</button>
+							))}
+						</div>
 					</div>
-					<div className='flex-1 overflow-y-auto p-2'>
+					<div className='space-y-px px-2 pt-2'>
 						<Special
 							id={SPECIAL.all}
+							icon={<Grid />}
 							label='Усі товари'
 							n={special[SPECIAL.all]}
 							node={node}
@@ -345,117 +453,170 @@ export function Mirror() {
 							<>
 								<Special
 									id={SPECIAL.unassigned}
-									label='⚠ Нерозкладені'
+									icon={<Inbox />}
+									label='Нерозкладені'
 									n={special[SPECIAL.unassigned]}
 									node={node}
 									onSelect={setNode}
 									onDrop={() => move(dragIds.current, null)}
+									warn
 								/>
 								<Special
 									id={SPECIAL.doubtful}
-									label='? Сумнівні'
+									icon={<Question />}
+									label='Сумнівні'
 									n={special[SPECIAL.doubtful]}
 									node={node}
 									onSelect={setNode}
+									warn
 								/>
 							</>
 						)}
 						{special[SPECIAL.gone] > 0 && (
 							<Special
 								id={SPECIAL.gone}
+								icon={<Archive />}
 								label='Зникли з Prom'
 								n={special[SPECIAL.gone]}
 								node={node}
 								onSelect={setNode}
 							/>
 						)}
-						<div className='my-2 border-t border-zinc-100' />
-						{mode === 'fillando' && treeItems.length === 0 && (
-							<p className='px-1 text-sm text-zinc-500'>
-								Дерево ще порожнє: його пропонує Claude (classify:stats →
-								data/taxonomy.json).
-							</p>
-						)}
-						<Tree
-							key={mode}
-							items={treeItems}
-							counts={counts}
-							selected={node}
-							onSelect={setNode}
-							editable={mode === 'fillando'}
-							onAdd={addNode}
-							onRename={renameNode}
-							onDelete={deleteNode}
-							onDrop={
-								mode === 'fillando'
-									? target => move(dragIds.current, target)
-									: undefined
-							}
-						/>
-						{mode === 'fillando' && (
-							<button
-								className='mt-2 px-1 text-sm text-blue-600 hover:underline'
-								onClick={() => addNode(null)}
-							>
-								＋ категорія верхнього рівня
-							</button>
-						)}
 					</div>
+					<div className='mx-3 mt-2 border-t border-zinc-100' />
+					{mode === 'fillando' && treeItems.length === 0 && (
+						<p className='px-3 py-2 text-sm text-zinc-500'>
+							Дерево ще порожнє: його пропонує Claude (classify:stats →
+							data/taxonomy.json).
+						</p>
+					)}
+					<Tree
+						key={mode}
+						items={treeItems}
+						counts={counts}
+						selected={node}
+						onSelect={setNode}
+						editable={mode === 'fillando'}
+						onAdd={addNode}
+						onRename={renameNode}
+						onDelete={deleteNode}
+						onDrop={
+							mode === 'fillando'
+								? target => move(dragIds.current, target)
+								: undefined
+						}
+					/>
+					{mode === 'fillando' && (
+						<div className='flex items-center gap-3 border-t border-zinc-100 px-4 py-2 text-[11px] text-zinc-500'>
+							<span className='flex items-center gap-1.5'>
+								<span className='h-1.5 w-1.5 rounded-full bg-emerald-500' />є на
+								Fillando
+							</span>
+							<span>без позначки — заплановані</span>
+						</div>
+					)}
 				</nav>
 
 				<main className='flex min-w-0 flex-1 flex-col'>
-					<div className='flex items-center gap-3 border-b border-zinc-200 bg-white px-3 py-1.5 text-sm'>
-						<input
-							type='checkbox'
-							checked={allVisibleSelected}
-							onChange={() =>
-								setSelected(s => {
-									const n = new Set(s)
-									visible.forEach(r =>
-										allVisibleSelected ? n.delete(r.id) : n.add(r.id)
+					<div className='grid h-12 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-b border-zinc-200 bg-white px-3 text-sm'>
+						<div className='flex min-w-0 items-center gap-3'>
+							<input
+								className='h-4 w-4 accent-blue-600'
+								type='checkbox'
+								checked={allVisibleSelected}
+								onChange={() =>
+									setSelected(s => {
+										const n = new Set(s)
+										visible.forEach(r =>
+											allVisibleSelected ? n.delete(r.id) : n.add(r.id)
+										)
+										return n
+									})
+								}
+								title='Вибрати всі в списку'
+							/>
+							<div className='flex min-w-0 items-center gap-1.5'>
+								{(() => {
+									const parts = node.startsWith('__')
+										? [SPECIAL_LABEL[node] ?? '']
+										: mode === 'fillando'
+											? nodeName(node).split(' › ')
+											: [treeItems.find(i => i.id === node)?.name ?? '']
+									const up = parts.slice(0, -1).join(' › ')
+									return (
+										<>
+											{up && (
+												<>
+													<span
+														className='min-w-0 shrink-[4] truncate text-zinc-500'
+														title={up}
+													>
+														{up}
+													</span>
+													<span className='text-zinc-300'>›</span>
+												</>
+											)}
+											<span
+												className='min-w-0 truncate font-semibold text-zinc-900'
+												title={parts.at(-1)}
+											>
+												{parts.at(-1)}
+											</span>
+										</>
 									)
-									return n
-								})
-							}
-							title='Вибрати всі в списку'
-						/>
-						<span className='text-zinc-600'>
-							{node.startsWith('__') ? (
-								''
-							) : (
-								<b className='mr-1'>
-									{mode === 'fillando'
-										? nodeName(node)
-										: treeItems.find(i => i.id === node)?.name}
-								</b>
-							)}
-							{visible.length.toLocaleString('uk-UA')} товарів
-						</span>
-						{selected.size > 0 && (
-							<>
-								<span className='ml-4 font-medium'>Вибрано {selected.size}</span>
+								})()}
+								<span className='shrink-0 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 tabular-nums'>
+									{visible.length.toLocaleString('uk-UA')}
+								</span>
+								{notOnShop.length > 0 && notOnShop.length < visible.length && (
+									<button
+										className='shrink-0 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap text-blue-600 hover:bg-blue-50'
+										title='Виділити товари цього списку, яких ще немає на Fillando'
+										onClick={() =>
+											setSelected(
+												s => new Set([...s, ...notOnShop.map(r => r.id)])
+											)
+										}
+									>
+										+ не на Fillando ({notOnShop.length.toLocaleString('uk-UA')}
+										)
+									</button>
+								)}
+							</div>
+						</div>
+						{selected.size > 0 ? (
+							<div className='flex shrink-0 items-center gap-1 rounded-lg bg-zinc-900 p-1 pl-3 text-sm text-white shadow-sm'>
+								<span className='mr-1.5 font-medium tabular-nums'>
+									Вибрано {selected.size.toLocaleString('uk-UA')}
+								</span>
 								<button
-									className='rounded bg-blue-600 px-2 py-0.5 text-white'
+									className='flex h-7 items-center gap-1.5 rounded-md px-2.5 hover:bg-white/10'
 									onClick={() => setPicker([...selected])}
 								>
+									<Move className='h-3.5 w-3.5' />
 									Перенести в…
 								</button>
 								<button
-									className='rounded bg-emerald-600 px-2 py-0.5 text-white'
+									className='flex h-7 items-center gap-1.5 rounded-md bg-emerald-500 px-2.5 font-medium hover:bg-emerald-400'
 									onClick={() => setBatch(true)}
 								>
-									Створити партію
+									<Copy className='h-3.5 w-3.5' />
+									Список для партії
 								</button>
 								<button
-									className='text-zinc-500 hover:underline'
+									title='Зняти вибір'
+									className='flex h-7 w-7 items-center justify-center rounded-md text-zinc-400 hover:bg-white/10 hover:text-white'
 									onClick={() => setSelected(new Set())}
 								>
-									зняти вибір
+									×
 								</button>
-							</>
+							</div>
+						) : (
+							<span />
 						)}
-						<span className='ml-auto text-xs text-zinc-400'>
-							Shift+клік — діапазон; рядки можна перетягувати на дерево
+						<span className='hidden justify-self-end truncate text-xs text-zinc-400 xl:block'>
+							{selected.size === 0 &&
+								'Протягніть мишкою — виділити · з Cmd — зняти · Shift+клік — діапазон'}
 						</span>
 					</div>
 					<div
@@ -468,7 +629,11 @@ export function Mirror() {
 							})
 						}
 					>
-						<div style={{ height: visible.length * ROW_H, position: 'relative' }}>
+						<div
+							ref={list}
+							className='select-none'
+							style={{ height: visible.length * ROW_H, position: 'relative' }}
+						>
 							{visible.slice(first, last).map((r, i) => (
 								<ProductRow
 									key={r.id}
@@ -478,7 +643,8 @@ export function Mirror() {
 									active={detail === r.id}
 									nodeName={mode === 'prom' && r.node ? nodeName(r.node) : null}
 									onCheck={range => toggle(r.id, range)}
-									onOpen={() => setDetail(r.id)}
+									onMouseDown={e => startPaint(e, first + i, selected.has(r.id))}
+									onClick={e => clickRow(e, r.id)}
 									onDragStart={() => {
 										dragIds.current = selected.has(r.id)
 											? [...selected]
@@ -494,6 +660,7 @@ export function Mirror() {
 					<DetailPanel
 						id={detail}
 						nodeName={nodeName}
+						fillandoChecked={fillandoChecked}
 						onClose={() => setDetail(null)}
 						onOpen={setDetail}
 					/>
@@ -528,13 +695,12 @@ export function Mirror() {
 					onClose={() => setBatch(false)}
 					onDone={text => {
 						setBatch(false)
-						setSelected(new Set())
 						flash(text)
 					}}
 				/>
 			)}
 			{toast && (
-				<div className='fixed bottom-4 left-1/2 -translate-x-1/2 rounded bg-zinc-900 px-4 py-2 text-sm text-white shadow-lg'>
+				<div className='fixed bottom-5 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white shadow-lg'>
 					{toast}
 				</div>
 			)}
@@ -553,7 +719,7 @@ function Select<T extends string>({
 }) {
 	return (
 		<select
-			className='rounded border border-zinc-300 px-1 py-1 text-sm'
+			className={`${SELECT} ${value !== 'all' ? 'border-blue-300 bg-blue-50 text-blue-800' : ''}`}
 			value={value}
 			onChange={e => onChange(e.target.value as T)}
 		>
@@ -566,30 +732,51 @@ function Select<T extends string>({
 	)
 }
 
+const SPECIAL_LABEL: Record<string, string> = {
+	[SPECIAL.all]: 'Усі товари',
+	[SPECIAL.unassigned]: 'Нерозкладені',
+	[SPECIAL.doubtful]: 'Сумнівні',
+	[SPECIAL.gone]: 'Зникли з Prom'
+}
+
+const SELECT =
+	'h-8 rounded-md border border-zinc-200 bg-white px-2 text-sm text-zinc-700 outline-none hover:border-zinc-300 focus:border-blue-400'
+
 function Special({
 	id,
+	icon,
 	label,
 	n,
 	node,
 	onSelect,
-	onDrop
+	onDrop,
+	warn
 }: {
 	id: string
+	icon: React.ReactNode
 	label: string
 	n: number
 	node: string
 	onSelect: (id: string) => void
 	onDrop?: () => void
+	/** a non-zero count needs the owner's attention */
+	warn?: boolean
 }) {
+	const active = node === id
+	const [over, setOver] = useState(false)
 	return (
 		<div
-			className={`flex cursor-pointer items-center rounded px-2 py-0.5 text-sm ${node === id ? 'bg-blue-600 text-white' : 'hover:bg-zinc-200'}`}
+			className={`flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors ${active ? 'bg-blue-50 font-medium text-blue-800' : over ? 'bg-blue-50 outline-1 outline-blue-400 outline-dashed' : 'text-zinc-700 hover:bg-zinc-100'}`}
 			onClick={() => onSelect(id)}
-			onDragOver={onDrop ? e => e.preventDefault() : undefined}
-			onDrop={onDrop ? e => (e.preventDefault(), onDrop()) : undefined}
+			onDragOver={onDrop ? e => (e.preventDefault(), setOver(true)) : undefined}
+			onDragLeave={() => setOver(false)}
+			onDrop={onDrop ? e => (e.preventDefault(), setOver(false), onDrop()) : undefined}
 		>
+			<span className={active ? 'text-blue-600' : 'text-zinc-400'}>{icon}</span>
 			{label}
-			<span className='ml-auto text-xs tabular-nums opacity-70'>
+			<span
+				className={`ml-auto rounded-full px-1.5 text-xs tabular-nums ${warn && n > 0 ? 'bg-amber-100 font-medium text-amber-800' : active ? 'text-blue-600' : 'text-zinc-400'}`}
+			>
 				{n.toLocaleString('uk-UA')}
 			</span>
 		</div>
@@ -603,7 +790,8 @@ function ProductRow({
 	active,
 	nodeName,
 	onCheck,
-	onOpen,
+	onMouseDown,
+	onClick,
 	onDragStart
 }: {
 	r: Row
@@ -612,20 +800,23 @@ function ProductRow({
 	active: boolean
 	nodeName: string | null
 	onCheck: (range: boolean) => void
-	onOpen: () => void
+	onMouseDown: (e: React.MouseEvent) => void
+	onClick: (e: React.MouseEvent) => void
 	onDragStart: () => void
 }) {
 	const src = thumb(r.image, 100)
 	return (
 		<div
-			draggable
+			draggable={checked}
 			onDragStart={onDragStart}
-			onClick={onOpen}
-			className={`absolute inset-x-0 flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-3 text-sm ${active ? 'bg-blue-50' : checked ? 'bg-amber-50' : 'bg-white hover:bg-zinc-50'} ${r.gone ? 'opacity-50' : ''}`}
+			onMouseDown={onMouseDown}
+			onClick={onClick}
+			className={`absolute inset-x-0 flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-3 text-sm transition-colors ${active ? 'bg-blue-50 shadow-[inset_3px_0_0_var(--color-blue-600)]' : checked ? 'bg-blue-50/60' : 'bg-white hover:bg-zinc-50'} ${r.gone ? 'opacity-50' : ''}`}
 			style={{ top, height: ROW_H }}
 		>
 			<input
 				type='checkbox'
+				className='h-4 w-4 accent-blue-600'
 				checked={checked}
 				onClick={e => {
 					e.stopPropagation()
@@ -638,13 +829,13 @@ function ProductRow({
 					src={src}
 					alt=''
 					loading='lazy'
-					className='h-12 w-12 shrink-0 rounded object-contain'
+					className='h-12 w-12 shrink-0 rounded-md border border-zinc-100 bg-white object-contain'
 				/>
 			) : (
-				<div className='h-12 w-12 shrink-0 rounded bg-zinc-100' />
+				<div className='h-12 w-12 shrink-0 rounded-md bg-zinc-100' />
 			)}
 			<div className='min-w-0 flex-1'>
-				<div className='truncate'>{r.name}</div>
+				<div className='truncate text-zinc-900'>{r.name}</div>
 				<div className='truncate text-xs text-zinc-500'>
 					{r.sku && <span className='mr-2 font-mono'>{r.sku}</span>}
 					{r.brand && <span className='mr-2'>{r.brand}</span>}
@@ -675,16 +866,17 @@ function ProductRow({
 					<Badge tone='zinc'>{STATUS[r.status ?? ''] ?? r.status}</Badge>
 				)}
 				<span
-					className={
-						r.presence === 'available' || r.presence === 'order'
-							? 'text-emerald-700'
-							: 'text-zinc-400'
-					}
+					className={`flex w-24 items-center gap-1.5 ${r.presence === 'available' || r.presence === 'order' ? 'text-emerald-700' : 'text-zinc-400'}`}
 				>
+					<span
+						className={`h-1.5 w-1.5 rounded-full ${r.presence === 'available' || r.presence === 'order' ? 'bg-emerald-500' : 'bg-zinc-300'}`}
+					/>
 					{PRESENCE[r.presence ?? ''] ?? r.presence}
 				</span>
 			</div>
-			<div className='w-24 shrink-0 text-right font-medium tabular-nums'>{uah(r.price)}</div>
+			<div className='w-24 shrink-0 text-right font-semibold text-zinc-900 tabular-nums'>
+				{uah(r.price)}
+			</div>
 		</div>
 	)
 }
@@ -705,7 +897,7 @@ function Badge({
 		sky: 'bg-sky-100 text-sky-800'
 	}[tone]
 	return (
-		<span title={title} className={`rounded px-1.5 py-0.5 ${cls}`}>
+		<span title={title} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>
 			{children}
 		</span>
 	)
@@ -763,6 +955,13 @@ function NodePicker({
 	)
 }
 
+/** The list the owner pastes to Claude for prom-import: name, sku, Prom ID, price — tab-separated. */
+export function batchText(picked: Row[]) {
+	return picked
+		.map(r => [r.name, r.sku ?? '', r.id, r.price != null ? r.price.toFixed(2) : ''].join('\t'))
+		.join('\n')
+}
+
 function BatchDialog({
 	ids,
 	rows,
@@ -774,64 +973,48 @@ function BatchDialog({
 	onClose: () => void
 	onDone: (text: string) => void
 }) {
-	const [name, setName] = useState('')
-	const [busy, setBusy] = useState(false)
-	const [err, setErr] = useState<string | null>(null)
-	const picked = useMemo(() => rows.filter(r => ids.includes(r.id)), [rows, ids])
+	const picked = useMemo(() => {
+		const set = new Set(ids)
+		return rows.filter(r => set.has(r.id))
+	}, [rows, ids])
 	const onShop = picked.filter(r => r.fillando)
-	const submit = async () => {
-		setBusy(true)
-		setErr(null)
-		try {
-			const res = await api<{ dir: string; count: number; warnings: string[] }>(
-				'/api/batches',
-				{ method: 'POST', body: { name, prom_ids: ids } }
-			)
-			onDone(`Партія «${name}»: ${res.count} позицій → ${res.dir}/rows.json`)
-		} catch (e) {
-			setErr(e instanceof Error ? e.message : String(e))
-			setBusy(false)
-		}
+	const text = useMemo(() => batchText(picked), [picked])
+	const copy = async () => {
+		await navigator.clipboard.writeText(text)
+		onDone(`Скопійовано ${picked.length} рядків: вставте в чат Claude і назвіть партію`)
 	}
 	return (
-		<Modal onClose={onClose} title={`Партія prom-import з ${ids.length} товарів`}>
+		<Modal onClose={onClose} title={`Список для партії: ${picked.length} товарів`}>
 			<p className='mb-2 text-sm text-zinc-600'>
-				Буде створено <code>tmp/products/_raw/&lt;назва&gt;/rows.json</code> і{' '}
-				<code>mirror_hints.json</code> з категорією кожного товару. Далі — звичайні кроки
-				скіла prom-import, починаючи з <code>fetch_prom.py</code>.
+				Назва, артикул, Prom ID, ціна. Скопіюйте й вставте в чат Claude з назвою партії —
+				далі звичайні кроки prom-import. Категорію з дерева скіл підставить сам.
 			</p>
-			<input
-				autoFocus
-				className='mb-2 w-full rounded border border-zinc-300 px-2 py-1'
-				placeholder='Назва партії, напр. Мийки'
-				value={name}
-				onChange={e => setName(e.target.value)}
-				onKeyDown={e => e.key === 'Enter' && name && submit()}
-			/>
 			{onShop.length > 0 && (
 				<p className='mb-2 text-sm text-amber-700'>
-					{onShop.length} з них уже є на Fillando.
+					{onShop.length} з них уже є на Fillando:{' '}
+					{onShop
+						.slice(0, 5)
+						.map(r => r.sku || r.id)
+						.join(', ')}
+					{onShop.length > 5 && '…'}
 				</p>
 			)}
-			{err && <p className='mb-2 text-sm text-red-600'>{err}</p>}
-			<div className='max-h-48 overflow-y-auto text-xs text-zinc-600'>
-				{picked.slice(0, 200).map(r => (
-					<div key={r.id} className='truncate'>
-						{r.sku && <span className='mr-2 font-mono'>{r.sku}</span>}
-						{r.name}
-					</div>
-				))}
-			</div>
+			<textarea
+				readOnly
+				className='h-56 w-full rounded border border-zinc-300 p-2 font-mono text-xs whitespace-pre'
+				value={text}
+				onFocus={e => e.currentTarget.select()}
+			/>
 			<div className='mt-3 flex justify-end gap-2'>
 				<button className='px-3 py-1 text-sm' onClick={onClose}>
-					Скасувати
+					Закрити
 				</button>
 				<button
-					disabled={!name || busy}
-					className='rounded bg-emerald-600 px-3 py-1 text-sm text-white disabled:opacity-50'
-					onClick={submit}
+					autoFocus
+					className='rounded bg-emerald-600 px-3 py-1 text-sm text-white'
+					onClick={copy}
 				>
-					Створити
+					Скопіювати
 				</button>
 			</div>
 		</Modal>

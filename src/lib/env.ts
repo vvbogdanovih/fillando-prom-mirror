@@ -8,8 +8,6 @@ export const META = path.resolve(ROOT, '..', '..')
 export const DATA_DIR = path.join(ROOT, 'data')
 export const CACHE_DIR = path.join(ROOT, '.cache')
 export const DB_PATH = path.join(CACHE_DIR, 'mirror.sqlite')
-/** Where prom-import batches start: <meta>/tmp/products/_raw/<batch>/rows.json */
-export const RAW_DIR = path.join(META, 'tmp', 'products', '_raw')
 
 let loaded: Record<string, string | undefined> | null = null
 
