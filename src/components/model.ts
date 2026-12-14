@@ -24,6 +24,8 @@ export type Filters = {
 	presence: 'all' | 'available' | 'not_available'
 	fillando: 'all' | 'on' | 'off'
 	source: 'all' | 'rule' | 'claude' | 'owner'
+	/** pending: in a category already on Fillando, not there yet and not marked «не виставляти» */
+	decision: 'all' | 'pending' | 'skip'
 	brand: string
 }
 
@@ -33,6 +35,7 @@ export const EMPTY_FILTERS: Filters = {
 	presence: 'all',
 	fillando: 'all',
 	source: 'all',
+	decision: 'all',
 	brand: ''
 }
 
@@ -64,7 +67,31 @@ export function decode(keys: readonly string[], rows: unknown[][]): Row[] {
 	return rows.map(r => Object.fromEntries(keys.map((k, i) => [k, r[i]])) as Row)
 }
 
-export function matches(r: Row, f: Filters, q: string[]): boolean {
+/** Tree nodes that already hold a product on Fillando: the categories the shop already sells. */
+export function listedNodes(rows: Row[]): Set<string> {
+	const out = new Set<string>()
+	for (const r of rows) if (r.node && r.fillando) out.add(r.node)
+	return out
+}
+
+/**
+ * Waits for the owner's decision: still on Prom, not on Fillando, not marked «не виставляти», and in a
+ * category the shop already sells — a new product in a group that is already listed, or one left over.
+ */
+export const isPending = (r: Row, listed: Set<string>) =>
+	!r.gone && !r.fillando && r.skip === null && !!r.node && listed.has(r.node)
+
+/**
+ * The mirror's first full sync stamped every product with the same first_seen; anything seen later
+ * than a day after the earliest stamp appeared on Prom since — «нове».
+ */
+export function newSince(rows: Row[]): number {
+	let min = Infinity
+	for (const r of rows) min = Math.min(min, Date.parse(r.firstSeen))
+	return min + 24 * 3600 * 1000
+}
+
+export function matches(r: Row, f: Filters, q: string[], listed: Set<string>): boolean {
 	if (f.display === 'on_display' && r.status !== 'on_display') return false
 	if (f.display === 'hidden' && r.status === 'on_display') return false
 	if (f.presence === 'available' && r.presence !== 'available' && r.presence !== 'order')
@@ -74,6 +101,8 @@ export function matches(r: Row, f: Filters, q: string[]): boolean {
 	if (f.fillando === 'on' && !r.fillando) return false
 	if (f.fillando === 'off' && r.fillando) return false
 	if (f.source !== 'all' && r.source !== f.source) return false
+	if (f.decision === 'pending' && !isPending(r, listed)) return false
+	if (f.decision === 'skip' && r.skip === null) return false
 	if (f.brand && r.brand !== f.brand) return false
 	if (q.length) {
 		const hay = `${r.name} ${r.sku ?? ''} ${r.id} ${r.brand ?? ''}`.toLowerCase()

@@ -68,16 +68,25 @@ export type Assignment = {
 }
 export type Assignments = Record<string, Assignment>
 
+/**
+ * Products the owner decided not to list on Fillando (owner, 2026-12-14), with an optional reason.
+ * Separate from the layout: a skipped product keeps its node, so the tree still tells what it is.
+ */
+export type Skip = { note?: string; at: string }
+export type Skips = Record<string, Skip>
+
 const FILES = {
 	taxonomy: path.join(DATA_DIR, 'taxonomy.json'),
 	rules: path.join(DATA_DIR, 'rules.json'),
-	assignments: path.join(DATA_DIR, 'assignments.json')
+	assignments: path.join(DATA_DIR, 'assignments.json'),
+	skips: path.join(DATA_DIR, 'skips.json')
 }
 
 const EMPTY = {
 	taxonomy: (): Taxonomy => ({ nodes: [] }),
 	rules: (): Rules => ({ keywords: [], portal: {}, groups: {} }),
-	assignments: (): Assignments => ({})
+	assignments: (): Assignments => ({}),
+	skips: (): Skips => ({})
 }
 
 function read<T>(file: string, empty: () => T): T {
@@ -107,6 +116,7 @@ export function lineMap(map: Record<string, unknown>): string {
 export const loadTaxonomy = () => read(FILES.taxonomy, EMPTY.taxonomy)
 export const loadRules = () => read(FILES.rules, EMPTY.rules)
 export const loadAssignments = () => read(FILES.assignments, EMPTY.assignments)
+export const loadSkips = () => read(FILES.skips, EMPTY.skips)
 
 export function saveTaxonomy(t: Taxonomy) {
 	write(
@@ -133,6 +143,10 @@ export function saveRules(r: Rules) {
 
 export function saveAssignments(a: Assignments) {
 	write(FILES.assignments, lineMap(a) + '\n')
+}
+
+export function saveSkips(s: Skips) {
+	write(FILES.skips, lineMap(s) + '\n')
 }
 
 /** Problems that make the files inconsistent; empty when all is well. */

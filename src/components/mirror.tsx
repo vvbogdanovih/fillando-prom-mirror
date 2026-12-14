@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DetailPanel } from './detail'
-import { Archive, Check, Copy, Grid, Inbox, Move, Question, Search } from './icons'
+import { Archive, Ban, Check, Copy, Grid, Inbox, Move, Question, Search, Sparkle } from './icons'
 import {
 	api,
 	decode,
 	EMPTY_FILTERS,
 	FILLANDO,
+	isPending,
+	listedNodes,
 	matches,
+	newSince,
 	PRESENCE,
 	SPECIAL,
 	STATUS,
@@ -71,10 +74,25 @@ export function Mirror() {
 	)
 
 	const words = useMemo(() => filters.q.toLowerCase().split(/\s+/).filter(Boolean), [filters.q])
+	// categories the shop already sells, and the moment after which a product counts as new on Prom
+	const listed = useMemo(() => listedNodes(rows ?? []), [rows])
+	const newAt = useMemo(() => newSince(rows ?? []), [rows])
 	const filtered = useMemo(
-		() => (rows ?? []).filter(r => matches(r, filters, words)),
-		[rows, filters, words]
+		() => (rows ?? []).filter(r => matches(r, filters, words, listed)),
+		[rows, filters, words, listed]
 	)
+	// the two decision lists count past the decision filter itself, under every other filter
+	const decisionCounts = useMemo(() => {
+		const rest = { ...filters, decision: 'all' as const }
+		let pending = 0
+		let skip = 0
+		for (const r of rows ?? []) {
+			if (!matches(r, rest, words, listed)) continue
+			if (isPending(r, listed)) pending++
+			if (r.skip !== null) skip++
+		}
+		return { pending, skip }
+	}, [rows, filters, words, listed])
 
 	const brands = useMemo(() => {
 		const m = new Map<string, number>()
@@ -303,6 +321,31 @@ export function Mirror() {
 	}
 	const dragIds = useRef<string[]>([])
 
+	const allSkipped =
+		selected.size > 0 && (rows ?? []).every(r => !selected.has(r.id) || r.skip !== null)
+	const skip = async (ids: string[], on: boolean) => {
+		let note: string | undefined
+		if (on) {
+			const answer = prompt(
+				`Не виставляти ${ids.length} товарів на Fillando. Причина (необов'язково):`,
+				''
+			)
+			if (answer === null) return
+			note = answer.trim() || undefined
+		}
+		try {
+			await api('/api/skip', { method: 'POST', body: { prom_ids: ids, skip: on, note } })
+			const set = new Set(ids)
+			setRows(rs =>
+				(rs ?? []).map(r => (set.has(r.id) ? { ...r, skip: on ? (note ?? '') : null } : r))
+			)
+			flash(on ? `${ids.length} — не виставляти` : `${ids.length} — позначку знято`)
+			setSelected(new Set())
+		} catch (e) {
+			flash(`Помилка: ${e instanceof Error ? e.message : e}`)
+		}
+	}
+
 	const nodeOp = async (fn: () => Promise<unknown>) => {
 		try {
 			await fn()
@@ -400,6 +443,15 @@ export function Mirror() {
 					]}
 				/>
 				<Select
+					value={filters.decision}
+					onChange={v => setFilters(f => ({ ...f, decision: v }))}
+					options={[
+						['all', 'Рішення: усі'],
+						['pending', 'Чекають рішення'],
+						['skip', 'Не виставляти']
+					]}
+				/>
+				<Select
 					value={filters.source}
 					onChange={v => setFilters(f => ({ ...f, source: v }))}
 					options={[
@@ -482,6 +534,34 @@ export function Mirror() {
 									warn
 								/>
 							</>
+						)}
+						<Special
+							id='__pending'
+							icon={<Sparkle />}
+							label='Чекають рішення'
+							title='Ще не на Fillando, не позначені «не виставляти», у категоріях, які вже є на Fillando'
+							n={decisionCounts.pending}
+							node={node}
+							active={filters.decision === 'pending' && node === SPECIAL.all}
+							onSelect={() => {
+								setFilters(f => ({ ...f, decision: 'pending' }))
+								setNode(SPECIAL.all)
+							}}
+							warn
+						/>
+						{decisionCounts.skip > 0 && (
+							<Special
+								id='__skip'
+								icon={<Ban />}
+								label='Не виставляти'
+								n={decisionCounts.skip}
+								node={node}
+								active={filters.decision === 'skip' && node === SPECIAL.all}
+								onSelect={() => {
+									setFilters(f => ({ ...f, decision: 'skip' }))
+									setNode(SPECIAL.all)
+								}}
+							/>
 						)}
 						{selected.size > 0 && (
 							<Special
@@ -635,6 +715,18 @@ export function Mirror() {
 									Перенести в…
 								</button>
 								<button
+									className='flex h-7 items-center gap-1.5 rounded-md px-2.5 hover:bg-white/10'
+									title={
+										allSkipped
+											? 'Зняти позначку «не виставляти»'
+											: 'Позначити: ці товари на Fillando не виставляємо'
+									}
+									onClick={() => skip([...selected], !allSkipped)}
+								>
+									<Ban className='h-3.5 w-3.5' />
+									{allSkipped ? 'Повернути' : 'Не виставляти'}
+								</button>
+								<button
 									className='flex h-7 items-center gap-1.5 rounded-md bg-emerald-500 px-2.5 font-medium hover:bg-emerald-400'
 									onClick={() => setBatch(true)}
 								>
@@ -680,6 +772,7 @@ export function Mirror() {
 									checked={selected.has(r.id)}
 									active={detail === r.id}
 									nodeName={mode === 'prom' && r.node ? nodeName(r.node) : null}
+									isNew={Date.parse(r.firstSeen) > newAt}
 									onCheck={range => toggle(r.id, range)}
 									onMouseDown={e => startPaint(e, first + i, selected.has(r.id))}
 									onClick={e => clickRow(e, r.id)}
@@ -697,6 +790,8 @@ export function Mirror() {
 				{detail && (
 					<DetailPanel
 						id={detail}
+						skip={rows.find(r => r.id === detail)?.skip ?? null}
+						onSkip={on => skip([detail], on)}
 						nodeName={nodeName}
 						fillandoChecked={fillandoChecked}
 						onClose={() => setDetail(null)}
@@ -790,13 +885,18 @@ function Special({
 	onSelect,
 	onDrop,
 	warn,
-	accent
+	accent,
+	active: activeProp,
+	title
 }: {
 	id: string
 	icon: React.ReactNode
 	label: string
+	title?: string
 	n: number
 	node: string
+	/** set when the entry is a shortcut to a filter rather than a list of its own */
+	active?: boolean
 	onSelect: (id: string) => void
 	onDrop?: () => void
 	/** a non-zero count needs the owner's attention */
@@ -804,11 +904,12 @@ function Special({
 	/** the count is the owner's own selection */
 	accent?: boolean
 }) {
-	const active = node === id
+	const active = activeProp ?? node === id
 	const [over, setOver] = useState(false)
 	return (
 		<div
 			className={`flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] transition-colors ${active ? 'bg-blue-50 font-medium text-blue-800' : over ? 'bg-blue-50 outline-1 outline-blue-400 outline-dashed' : 'text-zinc-700 hover:bg-zinc-100'}`}
+			title={title}
 			onClick={() => onSelect(id)}
 			onDragOver={onDrop ? e => (e.preventDefault(), setOver(true)) : undefined}
 			onDragLeave={() => setOver(false)}
@@ -831,6 +932,7 @@ function ProductRow({
 	checked,
 	active,
 	nodeName,
+	isNew,
 	onCheck,
 	onMouseDown,
 	onClick,
@@ -841,6 +943,8 @@ function ProductRow({
 	checked: boolean
 	active: boolean
 	nodeName: string | null
+	/** appeared on Prom after the mirror's first sync */
+	isNew: boolean
 	onCheck: (range: boolean) => void
 	onMouseDown: (e: React.MouseEvent) => void
 	onClick: (e: React.MouseEvent) => void
@@ -853,7 +957,7 @@ function ProductRow({
 			onDragStart={onDragStart}
 			onMouseDown={onMouseDown}
 			onClick={onClick}
-			className={`absolute inset-x-0 flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-3 text-sm transition-colors ${active ? 'bg-blue-50 shadow-[inset_3px_0_0_var(--color-blue-600)]' : checked ? 'bg-blue-50/60' : 'bg-white hover:bg-zinc-50'} ${r.gone ? 'opacity-50' : ''}`}
+			className={`absolute inset-x-0 flex cursor-pointer items-center gap-3 border-b border-zinc-100 px-3 text-sm transition-colors ${active ? 'bg-blue-50 shadow-[inset_3px_0_0_var(--color-blue-600)]' : checked ? 'bg-blue-50/60' : 'bg-white hover:bg-zinc-50'} ${r.gone ? 'opacity-50' : r.skip !== null ? 'opacity-60' : ''}`}
 			style={{ top, height: ROW_H }}
 		>
 			<input
@@ -889,6 +993,19 @@ function ProductRow({
 				</div>
 			</div>
 			<div className='flex shrink-0 items-center gap-1.5 text-xs'>
+				{isNew && (
+					<Badge
+						tone='violet'
+						title={`З'явився на Prom ${new Date(r.firstSeen).toLocaleDateString('uk-UA')}`}
+					>
+						нове
+					</Badge>
+				)}
+				{r.skip !== null && (
+					<Badge tone='rose' title={r.skip || 'Без причини'}>
+						не виставляти
+					</Badge>
+				)}
 				{r.confidence === 'low' && (
 					<Badge tone='amber' title='Сумнівна розкладка'>
 						?
@@ -928,7 +1045,7 @@ function Badge({
 	title,
 	children
 }: {
-	tone: 'amber' | 'zinc' | 'emerald' | 'sky'
+	tone: 'amber' | 'zinc' | 'emerald' | 'sky' | 'violet' | 'rose'
 	title?: string
 	children: React.ReactNode
 }) {
@@ -936,7 +1053,9 @@ function Badge({
 		amber: 'bg-amber-100 text-amber-800',
 		zinc: 'bg-zinc-100 text-zinc-600',
 		emerald: 'bg-emerald-100 text-emerald-800',
-		sky: 'bg-sky-100 text-sky-800'
+		sky: 'bg-sky-100 text-sky-800',
+		violet: 'bg-violet-100 text-violet-800',
+		rose: 'bg-rose-100 text-rose-800'
 	}[tone]
 	return (
 		<span title={title} className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}`}>
@@ -1020,6 +1139,7 @@ function BatchDialog({
 		return rows.filter(r => set.has(r.id))
 	}, [rows, ids])
 	const onShop = picked.filter(r => r.fillando)
+	const skipped = picked.filter(r => r.skip !== null)
 	const text = useMemo(() => batchText(picked), [picked])
 	const copy = async () => {
 		await navigator.clipboard.writeText(text)
@@ -1039,6 +1159,16 @@ function BatchDialog({
 						.map(r => r.sku || r.id)
 						.join(', ')}
 					{onShop.length > 5 && '…'}
+				</p>
+			)}
+			{skipped.length > 0 && (
+				<p className='mb-2 text-sm text-rose-700'>
+					{skipped.length} з них позначені «не виставляти»:{' '}
+					{skipped
+						.slice(0, 5)
+						.map(r => r.sku || r.id)
+						.join(', ')}
+					{skipped.length > 5 && '…'}
 				</p>
 			)}
 			<textarea

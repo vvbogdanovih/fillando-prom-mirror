@@ -1,8 +1,10 @@
 import { openDb } from './db'
 import {
 	loadAssignments,
+	loadSkips,
 	loadTaxonomy,
 	saveAssignments,
+	saveSkips,
 	saveTaxonomy,
 	type TaxNode
 } from './decisions'
@@ -73,6 +75,19 @@ export function assign(promIds: string[], node: string | null) {
 		else a[id] = { node, source: 'owner', confidence: 'high', at }
 	}
 	saveAssignments(a)
+	return { updated: promIds.length }
+}
+
+/** Owner marks products «не виставляти» (skip) or takes the mark back; the layout is untouched. */
+export function setSkip(promIds: string[], skip: boolean, note?: string) {
+	const s = loadSkips()
+	const at = new Date().toISOString()
+	const text = note?.trim()
+	for (const id of promIds) {
+		if (!skip) delete s[id]
+		else s[id] = text ? { note: text, at } : { at }
+	}
+	saveSkips(s)
 	return { updated: promIds.length }
 }
 

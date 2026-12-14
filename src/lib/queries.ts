@@ -1,5 +1,5 @@
 import { openDb } from './db'
-import { loadAssignments, loadTaxonomy, type Assignment } from './decisions'
+import { loadAssignments, loadSkips, loadTaxonomy, type Assignment } from './decisions'
 import type { PromAttribute } from './prom'
 
 /** Attribute names that carry the brand on Prom pages. */
@@ -27,6 +27,10 @@ export type Row = {
 	/** 'active' | 'draft' | 'archived' on Fillando, null when absent */
 	fillando: string | null
 	brand: string | null
+	/** the owner's «не виставляти»: the reason, '' without one; null when not marked */
+	skip: string | null
+	/** when the mirror first saw the product on Prom (ISO) */
+	firstSeen: string
 }
 
 export const ROW_KEYS = [
@@ -46,7 +50,9 @@ export const ROW_KEYS = [
 	'source',
 	'confidence',
 	'fillando',
-	'brand'
+	'brand',
+	'skip',
+	'firstSeen'
 ] as const satisfies readonly (keyof Row)[]
 
 type ProductRow = {
@@ -62,6 +68,7 @@ type ProductRow = {
 	group_id: number | null
 	variation_group_id: string | null
 	gone: number
+	first_seen: string
 }
 
 function brands(): Map<string, string> {
@@ -92,10 +99,11 @@ export function indexRows(): unknown[][] {
 	const products = openDb()
 		.prepare(
 			`SELECT prom_id, name, sku, price, presence, status, main_image, category_id, category_caption,
-				group_id, variation_group_id, gone FROM products ORDER BY CAST(prom_id AS INTEGER) DESC`
+				group_id, variation_group_id, gone, first_seen FROM products ORDER BY CAST(prom_id AS INTEGER) DESC`
 		)
 		.all() as ProductRow[]
 	const assignments = loadAssignments()
+	const skips = loadSkips()
 	const brand = brands()
 	const shop = fillando()
 	return products.map(p => {
@@ -117,7 +125,9 @@ export function indexRows(): unknown[][] {
 			source: a?.source ?? null,
 			confidence: a?.confidence ?? null,
 			fillando: shop.get(p.prom_id) ?? null,
-			brand: brand.get(p.prom_id) ?? null
+			brand: brand.get(p.prom_id) ?? null,
+			skip: skips[p.prom_id] ? (skips[p.prom_id].note ?? '') : null,
+			firstSeen: p.first_seen
 		}
 		return ROW_KEYS.map(k => row[k])
 	})
@@ -171,6 +181,7 @@ export function productDetail(promId: string) {
 		attributes: attrs ? { ...attrs, attrs: JSON.parse(attrs.attrs) as PromAttribute[] } : null,
 		fillando: shop ?? null,
 		assignment: loadAssignments()[promId] ?? null,
+		skip: loadSkips()[promId] ?? null,
 		siblings
 	}
 }

@@ -46,12 +46,17 @@ const CONF: Record<string, string> = { high: 'впевнено', medium: 'імо
 
 export function DetailPanel({
 	id,
+	skip,
+	onSkip,
 	nodeName,
 	fillandoChecked,
 	onClose,
 	onOpen
 }: {
 	id: string
+	/** the owner's «не виставляти»: reason, '' without one, null when not marked */
+	skip: string | null
+	onSkip: (on: boolean) => void
 	nodeName: (id: string) => string
 	fillandoChecked: boolean
 	onClose: () => void
@@ -85,7 +90,18 @@ export function DetailPanel({
 					сторінка на Prom ↗
 				</a>
 				<button
-					className='ml-auto px-2 text-lg text-zinc-500 hover:text-zinc-900'
+					className={`ml-auto rounded-md px-2 py-0.5 text-xs ${skip !== null ? 'bg-rose-100 text-rose-800 hover:bg-rose-200' : 'text-zinc-600 hover:bg-zinc-100'}`}
+					title={
+						skip !== null
+							? `Не виставляти${skip ? `: ${skip}` : ''}. Натисніть, щоб зняти позначку`
+							: 'Позначити: на Fillando не виставляємо'
+					}
+					onClick={() => onSkip(skip === null)}
+				>
+					{skip !== null ? 'не виставляти ✕' : 'Не виставляти'}
+				</button>
+				<button
+					className='px-2 text-lg text-zinc-500 hover:text-zinc-900'
 					onClick={onClose}
 				>
 					×

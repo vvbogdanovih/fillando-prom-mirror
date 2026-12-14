@@ -71,3 +71,12 @@ export const Copy = svg(
 )
 export const Check = svg(<path d='M3.5 8.5l3 3 6-7' />)
 export const Move = svg(<path d='M2.5 8h10M9.5 4.5L13 8l-3.5 3.5' />)
+export const Ban = svg(
+	<>
+		<circle cx='8' cy='8' r='5.5' />
+		<path d='M4.2 11.8l7.6-7.6' />
+	</>
+)
+export const Sparkle = svg(
+	<path d='M8 2.5l1.3 4.2L13.5 8l-4.2 1.3L8 13.5l-1.3-4.2L2.5 8l4.2-1.3z' />
+)
